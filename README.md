@@ -56,7 +56,9 @@ python scripts/run_baselines.py && python scripts/compare_gate1.py
 python scripts/build_playground_assets.py --ckpt checkpoints/production_full_my_run/best.pt --out-dir web
 ```
 
-The data builder downloads about 15 MB. Training runs on a CPU. To change the saved days or add today's
+The data builder downloads about 15 MB. The sources revise recent days, so a rebuild can differ slightly from the
+panel the released model was trained on (rebuilt on 11 Dec 2026: 25 day-values out of 5,865 days differed, in late
+Nov 2026, a few 2003 dollar-index days and the 2006 index splice). Training runs on a CPU. To change the saved days or add today's
 state, edit `ANCHOR_PRESETS` in `scripts/build_playground_assets.py` after rebuilding the data.
 
 ## How it works

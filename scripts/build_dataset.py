@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import math
+import re
 import ssl
 import subprocess
 import urllib.request
@@ -161,6 +162,23 @@ def cmt_total_return(yield_pct: pd.Series, maturity_years: float) -> pd.Series:
     return np.log1p(simp_ret.clip(lower=-0.5))
 
 
+def fetch_fed_h10_archive(page: str, cache_name: str) -> pd.Series:
+    """Pre-2006 dollar index from the Fed's archived H.10 summary page (1995 to Jan 2019).
+
+    In Dec 2026 the Fed's H.10 bulk download stopped including the old (V0) index series; the archived summary pages
+    still carry the same daily values (checked against the earlier bulk file: max difference 0.0025 index points).
+    """
+    path = fetch_cached(f"https://www.federalreserve.gov/releases/h10/summary/{page}", cache_name)
+    html = path.read_text(errors="ignore")
+    rows = re.findall(r"<th[^>]*>\s*(\d{1,2}-[A-Z]{3}-\d{2})\s*</th>\s*<td[^>]*>\s*([^<]*)</td>", html)
+    vals = {}
+    for d, v in rows:
+        v = v.strip()
+        if v and v != "ND":
+            vals[pd.to_datetime(d, format="%d-%b-%y")] = float(v)
+    return pd.Series(vals).sort_index()
+
+
 def splice_series(new_s: pd.Series, old_s: pd.Series) -> pd.Series:
     """Multiplicatively splice old_s onto new_s using median ratio over overlap."""
     new_clean = new_s.dropna()
@@ -218,8 +236,11 @@ def main():
         "RXI$US_N.B.EU": "EUR_USD",
         "RXI_N.B.JA": "USD_JPY",
     })
-    usd_broad = splice_series(h10["USD_BROAD_CUR"], h10["USD_BROAD_OLD"]).rename("USD_BROAD_PX")
-    usd_eme = splice_series(h10["USD_EME_CUR"], h10["USD_EME_OLD"]).rename("USD_EME_PX")
+    # Older (pre-2006) index values: from the bulk file if present, else from the Fed's archived summary pages.
+    broad_old = h10["USD_BROAD_OLD"] if "USD_BROAD_OLD" in h10 else fetch_fed_h10_archive("indexb_b.htm", "fed_h10_broad_archive.htm")
+    eme_old = h10["USD_EME_OLD"] if "USD_EME_OLD" in h10 else fetch_fed_h10_archive("indexo_b.htm", "fed_h10_eme_archive.htm")
+    usd_broad = splice_series(h10["USD_BROAD_CUR"], broad_old).rename("USD_BROAD_PX")
+    usd_eme = splice_series(h10["USD_EME_CUR"], eme_old).rename("USD_EME_PX")
     ofr = parse_ofr_fsi(p_ofr)
     wti = parse_eia_xls(p_wti, "WTI_PX")
     brent = parse_eia_xls(p_brent, "BRENT_PX")
