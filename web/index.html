@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <link rel="canonical" href="https://udgamlabs.com/models/pocketmarket" />
+  <title>PocketMarket · How bad could it get? A portfolio stress test in your browser</title>
+  <meta name="description" content="A small AI model plays out 1,000 possible futures for a portfolio, on your own device, and shows how bad the bad cases get. Not investment advice." />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- PocketMarket demo (CMO redesign, 11 Dec 2026; founder: "Improve the UI UX so that anyone can understand what it is
+       trying to do"). Engine code is the R&D playground's (udgam/lab/training/pocketmarket/playground, 3 Dec), unchanged in
+       its maths. Words follow registry/handoffs/2026-12-11-pocketmarket-launch/FACTS.md. -->
+  <div class="page">
+    <header class="top chrome">
+      <div class="brand"><span class="name">PocketMarket</span><span class="by">by Udgam Labs</span></div>
+      <div class="status" id="status"><span class="dot"></span><span id="statusText">Loading the model (4.4 MB)…</span></div>
+    </header>
+
+    <section class="hero chrome">
+      <h1>How bad could it get?</h1>
+      <p class="lede">Pick a portfolio and a scenario. A small AI model plays out <b>1,000 possible futures</b> for it, right here on your device, and shows you how bad the bad ones get.</p>
+      <p class="note">Runs in your browser. Nothing you choose is sent anywhere. A research tool for exploring risk, not investment advice.</p>
+    </section>
+
+    <div class="layout">
+      <!-- Left: the three questions -->
+      <div class="controls">
+        <section class="panel">
+          <div class="step"><span class="num">1</span><h2>Your money</h2></div>
+          <label class="amount">Starting amount
+            <span class="money"><span>$</span><input id="amount" type="text" inputmode="numeric" value="10,000" aria-label="Starting amount in dollars" /></span>
+          </label>
+          <div class="cards" id="portfolioCards"></div>
+          <details class="more" id="mixDetails">
+            <summary>Change the mix yourself</summary>
+            <div class="mix" id="mix"></div>
+            <p class="small">Each line follows a public index fund or a market price (see "About the data" below). Weights are rescaled to add up to 100%.</p>
+          </details>
+        </section>
+
+        <section class="panel">
+          <div class="step"><span class="num">2</span><h2>What happens next?</h2></div>
+          <div class="cards" id="scenarioCards"></div>
+          <details class="more">
+            <summary>Fine-tune the shock</summary>
+            <p class="small">Each slider pushes one force harder or softer than the scenario. 0 means no push; 3 means about three times bigger than a usual move.</p>
+            <div id="sliders"></div>
+          </details>
+        </section>
+
+        <section class="panel">
+          <div class="step"><span class="num">3</span><h2>Starting when, and for how long?</h2></div>
+          <label class="field">Starting market
+            <select id="anchorSelect"></select>
+          </label>
+          <p class="small" id="anchorNote"></p>
+          <div class="seg" id="horizonSeg" role="radiogroup" aria-label="How long">
+            <button data-h="21" role="radio">1 month</button>
+            <button data-h="63" role="radio" class="on">3 months</button>
+            <button data-h="126" role="radio">6 months</button>
+            <button data-h="252" role="radio">1 year</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right: the answer -->
+      <div class="results">
+        <section class="panel answer" aria-live="polite">
+          <p class="kicker" id="answerKicker">After 3 months, starting from today's market</p>
+          <div class="big">
+            <div class="row bad">
+              <span class="label">In a bad case <i>(1 in 20 futures)</i>, your $10,000 ends below</span>
+              <span class="value" id="vBad">–</span>
+            </div>
+            <div class="row">
+              <span class="label">The worst 1 in 20 futures end, on average, at</span>
+              <span class="value" id="vWorst">–</span>
+            </div>
+            <div class="row">
+              <span class="label">The middle future ends at</span>
+              <span class="value" id="vMid">–</span>
+            </div>
+            <div class="row">
+              <span class="label">Biggest fall along the way <i>(1 in 20 futures)</i></span>
+              <span class="value" id="vDip">–</span>
+            </div>
+          </div>
+          <div class="compare" id="compare"></div>
+        </section>
+
+        <section class="panel">
+          <div class="chart-head">
+            <h3>1,000 possible futures for your money</h3>
+            <div class="legend">
+              <span><i class="sw band"></i>9 in 10 futures</span>
+              <span><i class="sw mid"></i>middle</span>
+              <span><i class="sw bad"></i>bad case (1 in 20)</span>
+              <span><i class="sw bell"></i>bell-curve model</span>
+            </div>
+          </div>
+          <canvas id="fan" aria-label="Fan chart of 1,000 simulated futures"></canvas>
+        </section>
+
+        <section class="panel">
+          <div class="chart-head">
+            <h3>Where the 1,000 futures end up</h3>
+            <div class="legend">
+              <span><i class="sw bars"></i>AI model</span>
+              <span><i class="sw bell"></i>bell-curve model</span>
+            </div>
+          </div>
+          <canvas id="hist" aria-label="Histogram of where the futures end"></canvas>
+          <p class="small">Real markets have more very bad days than a bell curve expects ("fat tails"). The bars show the model's spread of outcomes; the line shows what a plain bell-curve model, fitted to the past year, would say.</p>
+        </section>
+
+        <details class="panel pro">
+          <summary>Numbers for risk professionals</summary>
+          <table>
+            <thead><tr><th>Measure</th><th>PocketMarket</th><th id="gHead">Gaussian, rolling 252 days</th></tr></thead>
+            <tbody id="proRows"></tbody>
+          </table>
+          <label class="field inline">Compare with
+            <select id="gaussSelect">
+              <option value="roll252">Gaussian, rolling 252 days</option>
+              <option value="static">Gaussian, static 2003–2019</option>
+            </select>
+          </label>
+        </details>
+      </div>
+    </div>
+
+    <section class="explain chrome">
+      <h2>What is going on here?</h2>
+      <div class="three">
+        <div><span class="num">1</span><h3>It reads the market</h3><p>Recent swings, how stocks and bonds have been moving together, interest rates, inflation expectations and 16 stress gauges, on the starting date you pick.</p></div>
+        <div><span class="num">2</span><h3>It plays out 1,000 futures</h3><p>A 1.4M-parameter neural network sets how jumpy each market is, how they move together and how big the surprises are, day by day, for every future.</p></div>
+        <div><span class="num">3</span><h3>You see the spread</h3><p>Not a forecast of where prices go. A picture of the range: the middle, the bad cases and the very bad ones, next to a simple bell-curve model.</p></div>
+      </div>
+      <div class="facts">
+        <div><b>4.4 MB</b><span>model size</span></div>
+        <div><b id="factMs">~0.2 s</b><span>for 1,000 futures on this device</span></div>
+        <div><b>2003–2026</b><span>public market data it learned from</span></div>
+      </div>
+      <details class="more wide">
+        <summary>Where it falls short</summary>
+        <ul>
+          <li>Its very worst cases (1 in 100) are more pessimistic than what happened in the tests.</li>
+          <li>It learned from 2003 to 2026. A crisis unlike anything in those years is a guess.</li>
+          <li>Ten US-centred market proxies only: no single stocks, options or crypto.</li>
+          <li>The 6-month and 1-year views calm the model down after the first quarter by a set rule, so they are rougher than the 1- and 3-month views.</li>
+          <li>"Today's market" is the state on 30 Nov 2026; it does not update by itself.</li>
+        </ul>
+      </details>
+      <details class="more wide">
+        <summary>About the data</summary>
+        <p class="small">US government public-domain data: Thrift Savings Plan funds (C fund for US stocks, S for small and mid caps, I for international stocks, F for US bonds), Federal Reserve H.15 and H.10 (Treasury yields and exchange rates), 10-year breakeven inflation, the Office of Financial Research Financial Stress Index, and EIA Brent crude prices. European Central Bank open data: the CISS stress index. Daily, 3 June 2003 to 30 November 2026.</p>
+      </details>
+      <p class="legal">PocketMarket is a research tool for exploring risk. It does not predict prices, it is not investment advice, and past patterns may not repeat. Apache-2.0.</p>
+    </section>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
