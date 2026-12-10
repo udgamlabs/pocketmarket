@@ -8,3 +8,4 @@ node_modules/
 *.pt
 *.parquet
 .DS_Store
+*.safetensors
