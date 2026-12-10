@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+data/
+checkpoints/
+web/models/
+web/vendor/
+node_modules/
+*.pt
+*.parquet
+.DS_Store

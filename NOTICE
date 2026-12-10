@@ -1,0 +1,14 @@
+PocketMarket
+Copyright 2026 Udgam Labs
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Data notices
+- Thrift Savings Plan fund prices (tsp.gov), Federal Reserve Board H.15 and H.10 releases, Office of Financial
+  Research Financial Stress Index (financialresearch.gov) and U.S. Energy Information Administration spot prices
+  (eia.gov) are works of the U.S. government and in the public domain (17 U.S.C. 105).
+- ECB data (Composite Indicator of Systemic Stress, euro-area AAA yield curve): source ECB Data Portal
+  (data.ecb.europa.eu), reused under the ECB's terms of use with attribution.
+
+No data is redistributed in this repository; scripts/build_dataset.py downloads it from the sources above.
+Not investment advice. A research tool for exploring risk.

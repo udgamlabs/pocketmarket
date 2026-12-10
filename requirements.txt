@@ -1,0 +1,11 @@
+numpy
+pandas
+pyarrow
+python-calamine
+scipy
+arch
+torch
+onnx
+onnxruntime
+safetensors
+huggingface_hub
