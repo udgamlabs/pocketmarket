@@ -157,3 +157,38 @@ canvas { width: 100%; display: block; }
 .top { flex-wrap: wrap; }
 .brand { white-space: nowrap; }
 @media (max-width: 560px) { .status { font-size: 12px; } }
+
+/* Loading panel and run state (founder, 11 Dec 2026: show loading; make it clear on phones what is happening). */
+.loader { display: none; }
+.answer.loading .loader { display: block; }
+.answer.loading .kicker, .answer.loading .big, .answer.loading .compare, .answer.loading .note { display: none; }
+.loader-title { font-family: var(--serif); font-weight: 500; font-size: 24px; line-height: 1.2; }
+.bar { margin-top: 14px; height: 10px; border-radius: 999px; background: var(--band); overflow: hidden; }
+.bar span { display: block; height: 100%; width: 3%; background: var(--p-deep); border-radius: 999px; transition: width .25s ease; }
+.answer.starting .bar span { width: 35% !important; animation: pm-slide 1.2s ease-in-out infinite; }
+@keyframes pm-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+.loader-mb { margin-top: 8px; font-size: 14px; color: var(--ink-90); font-variant-numeric: tabular-nums; }
+.loader-steps { list-style: none; margin-top: 14px; display: grid; gap: 8px; font-size: 15px; color: var(--muted); }
+.loader-steps li { display: flex; align-items: center; gap: 10px; }
+.loader-steps li::before { content: ""; display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--rule); flex: none; box-sizing: border-box; }
+.loader-steps li.now { color: var(--ink); font-weight: 600; }
+.loader-steps li.now::before { border-color: var(--p-base); border-top-color: var(--p-deep); animation: pm-spin .8s linear infinite; }
+.loader-steps li.done { color: var(--ink-90); }
+.loader-steps li.done::before { content: "✓"; border: 0; background: var(--p-deep); color: var(--white); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+@keyframes pm-spin { to { transform: rotate(360deg); } }
+.answer.err .loader-steps li.now::before { animation: none; border-color: var(--p-deep); }
+.runline { margin-top: 10px; font-size: 13px; color: var(--graphite); min-height: 1.4em; }
+.answer.busy .big .value, .answer.busy .compare { opacity: .45; transition: opacity .15s; }
+.answer.busy .runline::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; vertical-align: -1px; border-radius: 50%; border: 2px solid var(--p-base); border-top-color: var(--p-deep); animation: pm-spin .8s linear infinite; }
+.answer.flash { animation: pm-flash 1.2s ease; }
+@keyframes pm-flash { 0%, 40% { border-color: var(--p-deep); } 100% { border-color: var(--rule); } }
+
+/* Phones: under each choice, the live answer and a jump back up to it. */
+.jump { display: none; }
+@media (max-width: 900px) {
+  .jump:not([hidden]) { display: flex; width: 100%; margin-top: 14px; align-items: center; justify-content: space-between; gap: 10px; text-align: left; border: 0; border-radius: 12px; background: var(--ink); color: var(--white); padding: 12px 14px; font-size: 14px; }
+  .jump b { font-family: var(--serif); font-weight: 500; font-size: 20px; color: var(--p-base); }
+  .jump.busy { opacity: .7; }
+}
+@media (max-width: 900px) { .jump span:last-child { white-space: nowrap; font-weight: 600; } }
+.answer { scroll-margin-top: 110px; }

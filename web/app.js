@@ -2,11 +2,38 @@
 // comparison, the portfolio statistics) is the R&D playground's code from 3 Dec, with the same maths and seeds; only the
 // interface around it is new. Model files load from Hugging Face first, so downloads are counted there, then fall back
 // to this folder. Loads and runs are counted at mcp.udgamlabs.com/count (model, outcome; no inputs).
-import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.all.bundle.min.mjs";
-
-ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
-ort.env.wasm.numThreads = 1;
-ort.env.logLevel = "error";
+// The ONNX runtime loads after the device check (11 Dec 2026, for phones): a real GPU gets the WebGPU build (4.8 MB
+// engine), everything else the smaller CPU-only build (3.2 MB). The engine file downloads at the same time as the model,
+// with progress shown in the answer box.
+const ORT_CDN = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+const ORT_BUILDS = {
+  // size = the engine's unpacked size (pinned version, so fixed); mb = what actually crosses the network.
+  webgpu: { mod: "ort.all.bundle.min.mjs", wasm: "ort-wasm-simd-threaded.jsep.wasm", size: 29520971, mb: 4.8, proxy: false },
+  // CPU: the engine runs in a background worker, so the page stays responsive while it starts (slow phones).
+  wasm: { mod: "ort.wasm.min.mjs", wasm: "ort-wasm-simd-threaded.wasm", size: 14848852, mb: 2.8, proxy: true },
+};
+let ort = null;
+async function loadOrt(build, wasmBinary) {
+  ort = await import(ORT_CDN + build.mod);
+  ort.env.wasm.wasmPaths = ORT_CDN;
+  if (wasmBinary) ort.env.wasm.wasmBinary = wasmBinary;
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.proxy = !!build.proxy;
+  ort.env.logLevel = "error";
+}
+// In worker mode the runtime moves input buffers to the worker, which empties them here; the simulation reuses some
+// inputs across steps, so each run gets copies.
+async function makeSession(buf, ep) {
+  const sess = await ort.InferenceSession.create(buf, { executionProviders: [ep], logSeverityLevel: 3 });
+  if (!ort.env.wasm.proxy) return sess;
+  const run = sess.run.bind(sess);
+  sess.run = (feeds, ...rest) => {
+    const f = {};
+    for (const k in feeds) { const t = feeds[k]; f[k] = new ort.Tensor(t.type, t.data.slice(), t.dims); }
+    return run(f, ...rest);
+  };
+  return sess;
+}
 
 const HF_REPO = "https://huggingface.co/udgamlabs/PocketMarket";
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
@@ -262,8 +289,8 @@ async function run() {
       // Safety net: rerun on the CPU, and stay there.
       epName = "wasm";
       setStatus("busy", "Switching to your CPU…");
-      sInit = await ort.InferenceSession.create(modelBufs[0], { executionProviders: ["wasm"], logSeverityLevel: 3 });
-      sStep = await ort.InferenceSession.create(modelBufs[1], { executionProviders: ["wasm"], logSeverityLevel: 3 });
+      sInit = await makeSession(modelBufs[0], "wasm");
+      sStep = await makeSession(modelBufs[1], "wasm");
       ms = await simulate();
     }
     setStatus("ready", `1,000 futures in ${ms} ms on your device (${epName === "webgpu" ? "WebGPU" : "CPU"})`);
@@ -327,7 +354,19 @@ function render() {
   ];
   $("gHead").textContent = $("gaussSelect").selectedOptions[0].textContent;
   $("proRows").innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+  // First result: the loading panel gives way to the answer. On phones, each choice panel shows the live answer.
+  const ans = $("answer");
+  if (ans.classList.contains("loading")) { ans.classList.remove("loading", "starting"); }
+  document.querySelectorAll(".jump").forEach((j) => {
+    j.hidden = false; j.classList.remove("busy");
+    j.innerHTML = `<span>Bad case after ${HORIZON_WORDS[H]}: <b>${money(A * (1 + pm.t5.varVal))}</b></span><span>See the answer ↑</span>`;
+  });
   postHeight();
+}
+function jumpToAnswer() {
+  const a = $("answer");
+  a.scrollIntoView({ behavior: "smooth", block: "start" });
+  a.classList.remove("flash"); void a.offsetWidth; a.classList.add("flash");
 }
 
 function setupCanvas(c) {
@@ -363,7 +402,7 @@ function drawFan(pm, g, H, A) {
   line(pm.fan.p5, COL.deep, 2.5);
   ctx.fillStyle = COL.graphite;
   const ticks = H === 21 ? [0, 5, 10, 15, 21] : [0, Math.round(H / 3), Math.round((2 * H) / 3), H];
-  ticks.forEach((t) => { const lab = t === 0 ? "start" : `${t} trading days`; const tw = ctx.measureText(lab).width; ctx.fillText(lab, Math.min(W - padR - tw, Math.max(padL, x(t) - tw / 2)), C - 6); });
+  ticks.forEach((t) => { const lab = t === 0 ? "start" : W < 560 ? `day ${t}` : `${t} trading days`; const tw = ctx.measureText(lab).width; ctx.fillText(lab, Math.min(W - padR - tw, Math.max(padL, x(t) - tw / 2)), C - 6); });
 }
 
 function drawHist(pm, g) {
@@ -389,7 +428,13 @@ function drawHist(pm, g) {
   for (let i = 0; i <= 4; i++) { const r = rMin + (i / 4) * (rMax - rMin), lab = pctTxt(r, 0), tw = ctx.measureText(lab).width; ctx.fillText(lab, Math.min(W - padR - tw, Math.max(padL, xOf(r) - tw / 2)), C - 6); }
 }
 
-function setStatus(kind, text) { $("status").className = "status " + kind; $("statusText").textContent = text; }
+function setStatus(kind, text) {
+  $("status").className = "status " + kind; $("statusText").textContent = text;
+  $("runline").textContent = text;
+  const busy = kind === "busy" && !$("answer").classList.contains("loading");
+  $("answer").classList.toggle("busy", busy);
+  document.querySelectorAll(".jump").forEach((j) => { j.classList.toggle("busy", busy); if (busy && !j.hidden) j.innerHTML = "<span>Playing out 1,000 futures…</span>"; });
+}
 function postHeight() { if (window.parent !== window) window.parent.postMessage({ type: "pocketmarket-height", h: document.documentElement.scrollHeight }, location.origin); }
 
 // ---------- Controls ----------
@@ -428,6 +473,7 @@ function buildControls() {
     run();
   });
   $("gaussSelect").addEventListener("change", run);
+  document.querySelectorAll(".jump").forEach((j) => j.addEventListener("click", jumpToAnswer));
   $("amount").addEventListener("change", () => { $("amount").value = Math.round(amount()).toLocaleString("en-US"); render(); });
   window.addEventListener("resize", () => render());
 }
@@ -453,14 +499,52 @@ function setScenario(id) {
 function showAnchorNote() { const a = anchorsPayload.anchors[$("anchorSelect").selectedIndex]; $("anchorNote").textContent = (ANCHOR_NAMES[a.id] || [, ""])[1]; }
 
 // ---------- Start ----------
-async function fetchModel(file) {
+// Fetch with progress: each download reports its bytes so the answer box can show one bar for all of them.
+const progress = {};
+function showProgress() {
+  let got = 0, total = 0;
+  Object.values(progress).forEach((p) => { got += p.got * p.scale; total += p.total * p.scale; });
+  const pct = total ? Math.min(100, Math.round((got / total) * 100)) : 0;
+  $("loaderBar").style.width = Math.max(3, pct) + "%";
+  $("loaderBar").parentElement.setAttribute("aria-valuenow", pct);
+  $("loaderMb").textContent = total ? `${(got / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(1)} MB downloaded` : "Starting the download…";
+}
+// size: unpacked bytes if known (the engine arrives compressed, so its header size is not the unpacked size);
+// netMB: the size to show, in network megabytes.
+async function fetchBytes(url, key, size, netMB) {
+  const r = await fetch(url, { credentials: "omit" });
+  if (!r.ok) throw new Error(r.status + " " + url);
+  const total = size || +r.headers.get("content-length") || Math.round(netMB * 1e6);
+  progress[key] = { got: 0, total, scale: netMB && size ? (netMB * 1e6) / size : 1 };
+  if (!r.body || !r.body.getReader) { const b = new Uint8Array(await r.arrayBuffer()); progress[key].got = total; showProgress(); return b; }
+  const reader = r.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    progress[key].got = Math.min(got, progress[key].total = Math.max(total, got)); showProgress();
+  }
+  const out = new Uint8Array(got); let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+async function fetchModel(file, expectedMB) {
   for (const base of MODEL_SOURCES) {
     try {
-      const r = await fetch(base + file, { credentials: "omit" });
-      if (r.ok) return { buf: new Uint8Array(await r.arrayBuffer()), from: base.startsWith("https://huggingface.co") ? "hf" : "local" };
-    } catch (_) { /* try the next source */ }
+      return { buf: await fetchBytes(base + file, file, 0, expectedMB), from: base.startsWith("https://huggingface.co") ? "hf" : "local" };
+    } catch (_) { delete progress[file]; /* try the next source */ }
   }
   throw new Error("model file not found: " + file);
+}
+function loaderStep(n) {
+  [1, 2, 3].forEach((i) => { const li = $("ls" + i); li.className = i < n ? "done" : i === n ? "now" : ""; });
+  $("answer").classList.toggle("starting", n >= 2);
+  if (n >= 2) $("loaderMb").textContent = n === 2 ? "Downloaded. Starting the model on your device…" : "Almost there…";
+}
+function loaderFail(text) {
+  const a = $("answer"); a.classList.add("err"); a.classList.remove("starting");
+  $("loaderTitle").textContent = text;
 }
 
 async function init() {
@@ -477,29 +561,39 @@ async function init() {
   const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().catch(() => null) : null;
   const fallbackAdapter = Boolean(adapter && (adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter));
   epName = adapter && adapter.features.has("shader-f16") && !fallbackAdapter ? "webgpu" : "wasm";
+  const build = ORT_BUILDS[epName];
   try {
-    const [a, b] = await Promise.all([fetchModel(modelMeta.init_onnx), fetchModel(modelMeta.step_onnx)]);
+    // Model files (from Hugging Face, so downloads are counted there) and the engine download together.
+    const [a, b, wasmBin] = await Promise.all([
+      fetchModel(modelMeta.init_onnx, 2.9),
+      fetchModel(modelMeta.step_onnx, 1.7),
+      fetchBytes(ORT_CDN + build.wasm, "engine", build.size, build.mb).catch(() => null),
+    ]);
     if (a.from === "hf") fetch(`${HF_REPO}/resolve/main/config.json`, { method: "HEAD", credentials: "omit" }).catch(() => {});
-    setStatus("busy", "Preparing your device…");
+    loaderStep(2);
+    setStatus("busy", "Starting the model on your device…");
     modelBufs = [a.buf, b.buf];
+    await loadOrt(build, wasmBin ? wasmBin.buffer : null);
     try {
-      sInit = await ort.InferenceSession.create(a.buf, { executionProviders: [epName], logSeverityLevel: 3 });
-      sStep = await ort.InferenceSession.create(b.buf, { executionProviders: [epName], logSeverityLevel: 3 });
+      sInit = await makeSession(a.buf, epName);
+      sStep = await makeSession(b.buf, epName);
     } catch (e) {
       if (epName !== "webgpu") throw e;
       console.warn("WebGPU could not start; using the CPU", e);
       epName = "wasm";
-      sInit = await ort.InferenceSession.create(a.buf, { executionProviders: ["wasm"], logSeverityLevel: 3 });
-      sStep = await ort.InferenceSession.create(b.buf, { executionProviders: ["wasm"], logSeverityLevel: 3 });
+      sInit = await makeSession(a.buf, "wasm");
+      sStep = await makeSession(b.buf, "wasm");
     }
     countUse("load", true, a.from === "hf" ? "download" : undefined);
   } catch (e) {
     console.error(e);
     countUse("load", false);
     setStatus("", "The model could not load on this device. Try a recent Chrome, Edge or Safari.");
+    loaderFail("The model could not load on this device. Try a recent Chrome, Edge or Safari, or reload the page.");
     return;
   }
+  loaderStep(3);
   await run();
 }
 
-init().catch((e) => { console.error(e); setStatus("", "Something went wrong starting the demo. Try reloading the page."); });
+init().catch((e) => { console.error(e); setStatus("", "Something went wrong starting the demo. Try reloading the page."); loaderFail("Something went wrong starting the demo. Try reloading the page."); });

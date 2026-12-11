@@ -7,6 +7,8 @@
   <link rel="canonical" href="https://udgamlabs.com/models/pocketmarket" />
   <title>PocketMarket · How bad could it get? A portfolio stress test in your browser</title>
   <meta name="description" content="A small AI model plays out 1,000 possible futures for a portfolio, on your own device, and shows how bad the bad cases get. Not investment advice." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://huggingface.co" crossorigin />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -39,6 +41,7 @@
             <div class="mix" id="mix"></div>
             <p class="small">Each line follows a public index fund or a market price (see "About the data" below). Weights are rescaled to add up to 100%.</p>
           </details>
+          <button class="jump" type="button" hidden></button>
         </section>
 
         <section class="panel">
@@ -49,6 +52,7 @@
             <p class="small">Each slider pushes one force harder or softer than the scenario. 0 means no push; 3 means about three times bigger than a usual move.</p>
             <div id="sliders"></div>
           </details>
+          <button class="jump" type="button" hidden></button>
         </section>
 
         <section class="panel">
@@ -63,12 +67,25 @@
             <button data-h="126" role="radio">6 months</button>
             <button data-h="252" role="radio">1 year</button>
           </div>
+          <button class="jump" type="button" hidden></button>
         </section>
       </div>
 
       <!-- Right: the answer -->
       <div class="results">
-        <section class="panel answer" aria-live="polite">
+        <section class="panel answer loading" id="answer" aria-live="polite">
+          <!-- Loading panel (founder, 11 Dec 2026: "show loading ... on mobile it is taking some time to load"). -->
+          <div class="loader" id="loader">
+            <p class="loader-title" id="loaderTitle">Getting PocketMarket ready on your device</p>
+            <div class="bar" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="loaderBar"></span></div>
+            <p class="loader-mb" id="loaderMb">Starting the download…</p>
+            <ol class="loader-steps">
+              <li id="ls1" class="now">Download the model and the engine that runs it</li>
+              <li id="ls2">Start it on your device</li>
+              <li id="ls3">Play out 1,000 futures for your money</li>
+            </ol>
+            <p class="small">The first load takes a few seconds, longer on a phone. After that, every change takes about a second, and nothing you choose leaves your device. You can pick your choices below while it loads.</p>
+          </div>
           <p class="kicker" id="answerKicker">After 3 months, starting from today's market</p>
           <div class="big">
             <div class="row bad">
@@ -90,6 +107,7 @@
           </div>
           <div class="compare" id="compare"></div>
           <p class="note" style="margin-top:14px">Simulated from historical patterns. Not a forecast.</p>
+          <p class="runline" id="runline"></p>
         </section>
 
         <section class="panel">
