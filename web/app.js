@@ -42,7 +42,7 @@ const PORTFOLIOS = [
 const SCENARIOS = [
   { id: "baseline", t: "Nothing special", d: "Normal ups and downs from the starting market.", v: [0, 0, 0, 0, 0] },
   { id: "inflation", t: "Inflation and rate hikes", d: "Prices and interest rates jump, as in 2022. Stocks and bonds can fall together.", v: [2.5, 0.5, 1.0, 1.0, 2.5] },
-  { id: "freeze", t: "Credit freeze", d: "Lending seizes up and fear spreads, as in late 2008. Safe bonds tend to rise.", v: [-2.0, 3.0, 3.0, 2.5, -1.5] },
+  { id: "freeze", t: "Credit freeze", d: "Lending seizes up and fear spreads, as in late 2008. Government bonds tend to rise.", v: [-2.0, 3.0, 3.0, 2.5, -1.5] },
   { id: "vix", t: "Fear spike", d: "Markets suddenly get much jumpier.", v: [0, 1.5, 3.0, 1.5, 0] },
   { id: "eqcrash", t: "Stock crash", d: "Stocks drop sharply and the stress spreads.", v: [-1.0, 2.0, 2.5, 3.0, -0.5] },
 ];
