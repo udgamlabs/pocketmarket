@@ -17,7 +17,7 @@ if (params.get("mode") === "embed") document.body.classList.add("embed");
 function countUse(action, ok, from) {
   try {
     const test = LOCAL || location.search.includes("count=test");
-    const body = { model: "pocketmarket", lang: "en", action, outcome: ok ? "ok" : "error", channel: location.hostname.endsWith("hf.space") ? "space" : "site", ...(from ? { from } : {}), ...(test ? { test: true } : {}) };
+    const body = { model: "pocketmarket", lang: "en", action, outcome: ok ? "ok" : "error", channel: location.hostname.endsWith("hf.space") ? "space-web" : "site", ...(from ? { from } : {}), ...(test ? { test: true } : {}) };
     fetch("https://mcp.udgamlabs.com/count", { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(body), keepalive: true, credentials: "omit" }).catch(() => {});
   } catch (_) { /* counting never breaks the demo */ }
 }
@@ -465,7 +465,7 @@ async function init() {
     setStatus("busy", "Preparing your device…");
     sInit = await ort.InferenceSession.create(a.buf, { executionProviders: [epName], logSeverityLevel: 3 });
     sStep = await ort.InferenceSession.create(b.buf, { executionProviders: [epName], logSeverityLevel: 3 });
-    countUse("load", true, a.from === "hf" ? "download" : "site");
+    countUse("load", true, a.from === "hf" ? "download" : undefined);
   } catch (e) {
     console.error(e);
     countUse("load", false);
