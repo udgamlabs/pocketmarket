@@ -66,7 +66,14 @@ const ANCHOR_NAMES = {
 const HORIZON_WORDS = { 21: "1 month", 63: "3 months", 126: "6 months", 252: "1 year" };
 
 // ---------- State ----------
-let anchorsPayload = null, modelMeta = null, sInit = null, sStep = null, epName = "webgpu";
+let anchorsPayload = null, modelMeta = null, sInit = null, sStep = null, epName = "webgpu", modelBufs = null;
+
+// A run whose paths are all zero or not numbers came from a GPU that cannot run the model properly.
+function flatResult(arr) {
+  let big = 0;
+  for (let i = 0; i < arr.length; i += 7) { const v = arr[i]; if (!Number.isFinite(v)) return true; const a = Math.abs(v); if (a > big) big = a; }
+  return big === 0;
+}
 let lastSimPM = null, lastSimGauss = null, lastHorizon = 63;
 let horizon = 63, portfolio = "p6040", scenario = "baseline", running = false, pending = false;
 const $ = (id) => document.getElementById(id);
@@ -250,7 +257,15 @@ async function run() {
   running = true;
   setStatus("busy", "Playing out 1,000 futures…");
   try {
-    const ms = await simulate();
+    let ms = await simulate();
+    if (epName === "webgpu" && flatResult(lastSimPM) && modelBufs) {
+      // Safety net: rerun on the CPU, and stay there.
+      epName = "wasm";
+      setStatus("busy", "Switching to your CPU…");
+      sInit = await ort.InferenceSession.create(modelBufs[0], { executionProviders: ["wasm"], logSeverityLevel: 3 });
+      sStep = await ort.InferenceSession.create(modelBufs[1], { executionProviders: ["wasm"], logSeverityLevel: 3 });
+      ms = await simulate();
+    }
     setStatus("ready", `1,000 futures in ${ms} ms on your device (${epName === "webgpu" ? "WebGPU" : "CPU"})`);
     $("factMs").textContent = ms < 1000 ? `${(ms / 1000).toFixed(2)} s` : `${(ms / 1000).toFixed(1)} s`;
     render();
@@ -457,14 +472,26 @@ async function init() {
   buildControls();
   const s0 = SCENARIOS.find((s) => s.id === scenario); SLIDERS.forEach(([sid], i) => { $(sid).value = s0.v[i]; }); showSliders(); markCards();
 
-  const hasWebGPU = Boolean(navigator.gpu && (await navigator.gpu.requestAdapter().catch(() => null)));
-  epName = hasWebGPU ? "webgpu" : "wasm";
+  // WebGPU only on a real GPU that supports half precision: the model files are FP16, and a software or older adapter
+  // without "shader-f16" returns flat zeros (found 11 Dec 2026 on SwiftShader). Everything else runs on the CPU.
+  const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().catch(() => null) : null;
+  const fallbackAdapter = Boolean(adapter && (adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter));
+  epName = adapter && adapter.features.has("shader-f16") && !fallbackAdapter ? "webgpu" : "wasm";
   try {
     const [a, b] = await Promise.all([fetchModel(modelMeta.init_onnx), fetchModel(modelMeta.step_onnx)]);
     if (a.from === "hf") fetch(`${HF_REPO}/resolve/main/config.json`, { method: "HEAD", credentials: "omit" }).catch(() => {});
     setStatus("busy", "Preparing your device…");
-    sInit = await ort.InferenceSession.create(a.buf, { executionProviders: [epName], logSeverityLevel: 3 });
-    sStep = await ort.InferenceSession.create(b.buf, { executionProviders: [epName], logSeverityLevel: 3 });
+    modelBufs = [a.buf, b.buf];
+    try {
+      sInit = await ort.InferenceSession.create(a.buf, { executionProviders: [epName], logSeverityLevel: 3 });
+      sStep = await ort.InferenceSession.create(b.buf, { executionProviders: [epName], logSeverityLevel: 3 });
+    } catch (e) {
+      if (epName !== "webgpu") throw e;
+      console.warn("WebGPU could not start; using the CPU", e);
+      epName = "wasm";
+      sInit = await ort.InferenceSession.create(a.buf, { executionProviders: ["wasm"], logSeverityLevel: 3 });
+      sStep = await ort.InferenceSession.create(b.buf, { executionProviders: ["wasm"], logSeverityLevel: 3 });
+    }
     countUse("load", true, a.from === "hf" ? "download" : undefined);
   } catch (e) {
     console.error(e);
