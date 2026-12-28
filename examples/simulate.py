@@ -72,8 +72,15 @@ def simulate(get, state="2026-11-30", days=63, scenario="none", portfolio=None, 
 
     w = np.zeros(D)
     for k, v in (portfolio or {"US_EQ": 60, "US_AGG_BOND": 40}).items():
-        w[assets.index(k)] = v
-    w /= w.sum()
+        if k not in assets:
+            raise ValueError(f"unknown asset {k!r}; valid assets are: {', '.join(assets)}")
+        w[assets.index(k)] = max(0.0, v)
+    s = w.sum()
+    if s <= 1e-9:
+        w[:] = 0.0
+        w[0] = 1.0
+    else:
+        w /= s
     daily = (np.expm1(log_ret) * w).sum(-1)
     wealth = np.cumprod(np.maximum(0.01, 1 + daily), axis=1)
     final = np.sort(wealth[:, -1] - 1)
